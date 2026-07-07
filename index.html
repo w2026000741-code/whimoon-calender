@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>깔끔한 학급 캘린더</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            900: '#134e4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', 'Noto Sans KR', sans-serif; }
+        /* 스크롤바 숨기기 (더 깔끔한 UI를 위해) */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 3px; }
+        
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, minmax(0, 1fr));
+            gap: 1px;
+            background-color: #e2e8f0; /* Border color between cells */
+            border: 1px solid #e2e8f0;
+        }
+        .calendar-cell {
+            background-color: white;
+            min-height: 120px;
+            transition: background-color 0.2s ease;
+        }
+        .calendar-cell.admin-active:hover {
+            background-color: #f8fafc;
+            cursor: pointer;
+        }
+        .calendar-cell.admin-active:hover .add-btn {
+            opacity: 1;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 h-screen flex flex-col overflow-hidden text-slate-800">
+
+    <!-- 헤더 영역 -->
+    <header class="bg-white px-6 py-4 shadow-sm z-20 flex justify-between items-center shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="bg-brand-500 text-white w-10 h-10 rounded-xl flex items-center justify-center shadow-md">
+                <i class="fa-regular fa-calendar text-xl"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold tracking-tight text-slate-800">우리반 플래너</h1>
+                <p class="text-xs text-slate-500">실시간 학급 행사 및 평가 일정표</p>
+            </div>
+        </div>
+
+        <!-- 캘린더 컨트롤 (이전/다음 달) -->
+        <div class="flex items-center gap-4 bg-slate-100 rounded-xl p-1">
+            <button onclick="changeMonth(-1)" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white hover:shadow-sm transition-all text-slate-600"><i class="fa-solid fa-chevron-left text-sm"></i></button>
+            <h2 id="current-month-display" class="text-sm font-bold w-24 text-center">2026년 6월</h2>
+            <button onclick="changeMonth(1)" class="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white hover:shadow-sm transition-all text-slate-600"><i class="fa-solid fa-chevron-right text-sm"></i></button>
+            <button onclick="goToToday()" class="px-3 h-8 text-xs font-bold bg-white shadow-sm rounded-lg text-slate-700 ml-1 hover:bg-slate-50">오늘</button>
+        </div>
+    </header>
+
+    <!-- 메인 캘린더 영역 (화면 전체를 채움) -->
+    <main class="flex-1 flex flex-col p-4 md:p-6 overflow-hidden">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200 flex-1 flex flex-col overflow-hidden">
+            <!-- 요일 헤더 -->
+            <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50 shrink-0">
+                <div class="py-3 text-center text-xs font-bold text-rose-500">일</div>
+                <div class="py-3 text-center text-xs font-bold text-slate-500">월</div>
+                <div class="py-3 text-center text-xs font-bold text-slate-500">화</div>
+                <div class="py-3 text-center text-xs font-bold text-slate-500">수</div>
+                <div class="py-3 text-center text-xs font-bold text-slate-500">목</div>
+                <div class="py-3 text-center text-xs font-bold text-slate-500">금</div>
+                <div class="py-3 text-center text-xs font-bold text-blue-500">토</div>
+            </div>
+            
+            <!-- 날짜 그리드 (JS로 채워짐) -->
+            <div id="calendar-body" class="calendar-grid flex-1 overflow-y-auto">
+                <!-- Cells will be generated here -->
+            </div>
+        </div>
+    </main>
+
+    <!-- 일정 보기 모달 (일반 사용자용) -->
+    <div id="view-event-modal" class="fixed inset-0 bg-slate-900/40 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-xl w-full max-w-sm p-6 relative">
+            <button onclick="closeModal('view-event-modal')" class="absolute top-4 right-4 text-slate-400 hover:text-slate-600"><i class="fa-solid fa-xmark text-lg"></i></button>
+            
+            <div class="mt-2">
+                <span id="view-event-badge" class="px-2.5 py-1 text-[10px] font-bold rounded-md mb-3 inline-block">분류</span>
+                <h3 id="view-event-title" class="text-xl font-bold text-slate-800 mb-2">일정 제목</h3>
+                <p id="view-event-date" class="text-sm text-slate-500 flex items-center gap-2 mb-6">
+                    <i class="fa-regular fa-calendar"></i> <span>2026-06-15</span>
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 -->
+    <div id="toast-message" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-800 text-white px-5 py-3 rounded-full shadow-xl text-sm font-medium transition-all duration-300 opacity-0 pointer-events-none translate-y-4 flex items-center gap-2">
+        <i id="toast-icon" class="fa-solid fa-circle-info"></i>
+        <span id="toast-text">메시지</span>
+    </div>
+
+    <script>
+        // State variables
+        let currentDate = new Date(2026, 5, 9); // Initial date: June 2026 as requested in sandbox
+        
+        // 자동 생성되는 기본 일정 데이터 (1년 학사 일정 반영)
+        let eventList = [
+            // 3월
+            { id: 101, date: "2026-03-02", type: "event", title: "1학기 개학식 및 입학식" },
+            { id: 102, date: "2026-03-13", type: "event", title: "1학기 학급 임원 선거" },
+            { id: 103, date: "2026-03-26", type: "exam", title: "3월 전국연합학력평가" },
+            // 4월
+            { id: 104, date: "2026-04-10", type: "event", title: "봄 소풍 (현장체험학습)" },
+            { id: 105, date: "2026-04-27", type: "exam", title: "1학기 중간고사 1일차" },
+            { id: 106, date: "2026-04-28", type: "exam", title: "1학기 중간고사 2일차" },
+            { id: 107, date: "2026-04-29", type: "exam", title: "1학기 중간고사 3일차" },
+            // 5월
+            { id: 108, date: "2026-05-08", type: "event", title: "교내 체육대회" },
+            { id: 109, date: "2026-05-15", type: "event", title: "스승의 날 행사" },
+            // 6월
+            { id: 1, date: "2026-06-04", type: "exam", title: "전국연합학력평가(모의고사)" },
+            { id: 2, date: "2026-06-10", type: "event", title: "동아리 연합 발표회" },
+            { id: 3, date: "2026-06-12", type: "event", title: "교내 체육대회 예선" },
+            { id: 4, date: "2026-06-17", type: "task", title: "국어 문학 포트폴리오 마감" },
+            { id: 5, date: "2026-06-19", type: "task", title: "영어 말하기 수행평가" },
+            { id: 6, date: "2026-06-25", type: "exam", title: "1학기 기말고사 1일차" },
+            { id: 7, date: "2026-06-26", type: "exam", title: "1학기 기말고사 2일차" },
+            { id: 8, date: "2026-06-29", type: "exam", title: "1학기 기말고사 3일차" },
+            // 7월
+            { id: 110, date: "2026-07-17", type: "event", title: "여름방학식" },
+            // 8월
+            { id: 111, date: "2026-08-17", type: "event", title: "2학기 개학식" },
+            // 9월
+            { id: 112, date: "2026-09-02", type: "exam", title: "9월 전국연합학력평가" },
+            { id: 113, date: "2026-09-25", type: "task", title: "역사 UCC 제작 수행평가" },
+            // 10월
+            { id: 114, date: "2026-10-12", type: "exam", title: "2학기 중간고사 1일차" },
+            { id: 115, date: "2026-10-13", type: "exam", title: "2학기 중간고사 2일차" },
+            { id: 116, date: "2026-10-14", type: "exam", title: "2학기 중간고사 3일차" },
+            { id: 117, date: "2026-10-30", type: "event", title: "교내 가을 축제" },
+            // 11월
+            { id: 118, date: "2026-11-19", type: "exam", title: "대학수학능력시험" },
+            { id: 119, date: "2026-11-25", type: "task", title: "과학 탐구 보고서 제출" },
+            // 12월
+            { id: 120, date: "2026-12-14", type: "exam", title: "2학기 기말고사 1일차" },
+            { id: 121, date: "2026-12-15", type: "exam", title: "2학기 기말고사 2일차" },
+            { id: 122, date: "2026-12-16", type: "exam", title: "2학기 기말고사 3일차" },
+            { id: 123, date: "2026-12-30", type: "event", title: "겨울방학식" }
+        ];
+        let currentlyViewingEventId = null;
+
+        // --- Calendar Rendering Logic ---
+        function renderCalendar() {
+            const year = currentDate.getFullYear();
+            const month = currentDate.getMonth();
+            
+            document.getElementById('current-month-display').textContent = `${year}년 ${month + 1}월`;
+            
+            const grid = document.getElementById('calendar-body');
+            grid.innerHTML = ''; // 초기화
+
+            const firstDay = new Date(year, month, 1).getDay();
+            const daysInMonth = new Date(year, month + 1, 0).getDate();
+            const prevMonthDays = new Date(year, month, 0).getDate();
+
+            const totalCells = 42; // 6 rows * 7 cols 고정 레이아웃
+            
+            let dayCount = 1;
+            let nextMonthDayCount = 1;
+
+            for (let i = 0; i < totalCells; i++) {
+                const cell = document.createElement('div');
+                cell.className = `calendar-cell p-2 flex flex-col relative`;
+                
+                let cellDateStr = '';
+                
+                if (i < firstDay) {
+                    // 이전 달 날짜
+                    const d = prevMonthDays - firstDay + i + 1;
+                    cell.innerHTML = `<span class="text-sm font-medium text-slate-400 mb-1">${d}</span>`;
+                    cell.classList.add('bg-slate-50/50');
+                    cellDateStr = `${month === 0 ? year - 1 : year}-${String(month === 0 ? 12 : month).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+                } else if (dayCount <= daysInMonth) {
+                    // 현재 달 날짜
+                    const isToday = dayCount === new Date().getDate() && month === new Date().getMonth() && year === new Date().getFullYear();
+                    cell.innerHTML = `<span class="text-sm font-bold ${isToday ? 'bg-brand-500 text-white w-6 h-6 flex items-center justify-center rounded-full' : 'text-slate-700'} mb-1">${dayCount}</span>`;
+                    cellDateStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(dayCount).padStart(2, '0')}`;
+                    dayCount++;
+                } else {
+                    // 다음 달 날짜
+                    cell.innerHTML = `<span class="text-sm font-medium text-slate-400 mb-1">${nextMonthDayCount}</span>`;
+                    cell.classList.add('bg-slate-50/50');
+                    cellDateStr = `${month === 11 ? year + 1 : year}-${String(month === 11 ? 1 : month + 2).padStart(2, '0')}-${String(nextMonthDayCount).padStart(2, '0')}`;
+                    nextMonthDayCount++;
+                }
+
+                // 이벤트 렌더링
+                const dayEvents = eventList.filter(e => e.date === cellDateStr);
+                const eventsContainer = document.createElement('div');
+                eventsContainer.className = "flex-1 flex flex-col gap-1 overflow-y-auto mt-1";
+                
+                dayEvents.forEach(evt => {
+                    const evtEl = document.createElement('div');
+                    let bgClass = evt.type === 'exam' ? 'bg-rose-100 text-rose-700 border-rose-200' : 
+                                  evt.type === 'event' ? 'bg-blue-100 text-blue-700 border-blue-200' : 
+                                  'bg-emerald-100 text-emerald-700 border-emerald-200';
+                    
+                    evtEl.className = `text-[11px] font-bold px-1.5 py-1 rounded truncate border cursor-pointer hover:opacity-80 transition-opacity ${bgClass}`;
+                    evtEl.textContent = evt.title;
+                    
+                    // 이벤트 클릭 시 상세 모달 (버블링 방지)
+                    evtEl.onclick = (e) => {
+                        e.stopPropagation();
+                        openEventDetail(evt);
+                    };
+                    eventsContainer.appendChild(evtEl);
+                });
+                
+                cell.appendChild(eventsContainer);
+
+                grid.appendChild(cell);
+            }
+        }
+
+        // --- Event Handlers & Data Management ---
+        function changeMonth(delta) {
+            currentDate.setMonth(currentDate.getMonth() + delta);
+            renderCalendar();
+        }
+
+        function goToToday() {
+            currentDate = new Date(); // Reset to actual today
+            renderCalendar();
+        }
+
+        function openEventDetail(evt) {
+            currentlyViewingEventId = evt.id;
+            
+            document.getElementById('view-event-title').textContent = evt.title;
+            document.getElementById('view-event-date').innerHTML = `<i class="fa-regular fa-calendar"></i> <span>${evt.date}</span>`;
+            
+            const badge = document.getElementById('view-event-badge');
+            if (evt.type === 'exam') {
+                badge.textContent = '평가/시험';
+                badge.className = 'px-2.5 py-1 text-[10px] font-bold rounded-md mb-2 inline-block bg-rose-100 text-rose-700';
+            } else if (evt.type === 'event') {
+                badge.textContent = '학급 행사';
+                badge.className = 'px-2.5 py-1 text-[10px] font-bold rounded-md mb-2 inline-block bg-blue-100 text-blue-700';
+            } else {
+                badge.textContent = '과제/기타';
+                badge.className = 'px-2.5 py-1 text-[10px] font-bold rounded-md mb-2 inline-block bg-emerald-100 text-emerald-700';
+            }
+
+            openModal('view-event-modal');
+        }
+
+        // --- UI Utilities ---
+        function openModal(id) {
+            const modal = document.getElementById(id);
+            modal.classList.remove('hidden');
+            // Small delay to allow CSS transition if needed
+            setTimeout(() => modal.firstElementChild.classList.add('scale-100', 'opacity-100'), 10);
+        }
+
+        function closeModal(id) {
+            const modal = document.getElementById(id);
+            modal.classList.add('hidden');
+        }
+
+        let toastTimeout;
+        function showToast(message, type = "info") {
+            const toast = document.getElementById('toast-message');
+            const text = document.getElementById('toast-text');
+            const icon = document.getElementById('toast-icon');
+
+            text.textContent = message;
+            
+            if (type === 'error') {
+                icon.className = "fa-solid fa-circle-exclamation text-rose-400";
+            } else if (type === 'success') {
+                icon.className = "fa-solid fa-circle-check text-emerald-400";
+            } else {
+                icon.className = "fa-solid fa-circle-info text-blue-400";
+            }
+
+            toast.classList.remove('opacity-0', 'translate-y-4', 'pointer-events-none');
+            
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-4', 'pointer-events-none');
+            }, 3000);
+        }
+
+        // --- Initialization ---
+        window.onload = () => {
+            renderCalendar();
+        };
+
+    </script>
+</body>
+</html>
